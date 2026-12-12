@@ -1,0 +1,431 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Agenda Sacchetto</title>
+<meta name="theme-color" content="#7a1e24">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Agenda">
+<meta name="robots" content="noindex, nofollow">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="icona-192.png">
+<style>
+  :root {
+    --vino: #7a1e24; --vino-scuro: #5c1419; --crema: #f7f1e8; --carta: #fffdf9;
+    --oro: #c9a15a; --testo: #2b2422; --tenue: #7b6f69; --linea: #e8ded2;
+    --verde: #2f7d4f; --verde-chiaro: #e4f2e9; --arancio: #b8641a; --arancio-chiaro: #fbeedd;
+    --rosso: #b3262e; --rosso-chiaro: #f8e3e3;
+    --ombra: 0 1px 2px rgba(60,30,20,.06), 0 4px 14px rgba(60,30,20,.06);
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; background: var(--crema); color: var(--testo);
+    font: 16px/1.4 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif; }
+  button, input, select, textarea { font: inherit; color: inherit; }
+  .nascosto { display: none !important; }
+
+  /* Testata */
+  header { position: sticky; top: 0; z-index: 10; background: var(--vino); color: #fff;
+    padding: calc(env(safe-area-inset-top) + 10px) 16px 0; }
+  .barra { display: flex; align-items: center; gap: 10px; max-width: 760px; margin: 0 auto; }
+  .barra h1 { font: 600 20px/1.2 Georgia, "Times New Roman", serif; margin: 0; flex: 1; letter-spacing: .2px; }
+  .barra h1 small { display: block; font: 12px/1.3 -apple-system, sans-serif; opacity: .75; letter-spacing: 0; }
+  .icona-btn { background: rgba(255,255,255,.12); border: 0; color: #fff; width: 38px; height: 38px;
+    border-radius: 10px; font-size: 18px; cursor: pointer; }
+  .schede { display: flex; gap: 4px; max-width: 760px; margin: 10px auto 0; overflow-x: auto; scrollbar-width: none; }
+  .schede button { flex: 1; white-space: nowrap; background: none; border: 0; color: rgba(255,255,255,.75);
+    padding: 10px 8px 11px; font-size: 15px; border-bottom: 3px solid transparent; cursor: pointer; }
+  .schede button.attiva { color: #fff; border-bottom-color: var(--oro); font-weight: 600; }
+  .conta { display: inline-block; min-width: 20px; padding: 0 6px; margin-left: 4px; border-radius: 10px;
+    background: var(--oro); color: var(--vino-scuro); font-size: 12px; font-weight: 700; line-height: 20px; }
+
+  main { max-width: 760px; margin: 0 auto; padding: 12px 12px calc(env(safe-area-inset-bottom) + 40px); }
+  .giorno { margin: 18px 4px 8px; font: 600 15px/1.2 Georgia, serif; color: var(--vino);
+    display: flex; align-items: baseline; gap: 8px; }
+  .giorno span { font: 13px -apple-system, sans-serif; color: var(--tenue); }
+  .vuoto { text-align: center; color: var(--tenue); padding: 48px 20px; }
+  .vuoto b { display: block; font-size: 34px; margin-bottom: 8px; }
+
+  /* Evento */
+  .evento { background: var(--carta); border-radius: 14px; box-shadow: var(--ombra); margin-bottom: 10px;
+    border-left: 5px solid var(--verde); overflow: hidden; }
+  .evento.modificato { border-left-color: var(--arancio); }
+  .evento.annullato { border-left-color: var(--rosso); }
+  .evento .corpo { padding: 12px 14px 10px; }
+  .riga1 { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .ora { font-weight: 700; font-size: 17px; }
+  .cliente { font-weight: 600; font-size: 17px; flex: 1; min-width: 40%; }
+  .annullato .cliente, .annullato .ora { text-decoration: line-through; color: var(--tenue); }
+  .persone { font-size: 15px; color: var(--tenue); white-space: nowrap; }
+  .etichetta { font-size: 12px; font-weight: 700; padding: 3px 8px; border-radius: 6px; text-transform: uppercase; letter-spacing: .3px; }
+  .etichetta.confermato { background: var(--verde-chiaro); color: var(--verde); }
+  .etichetta.modificato { background: var(--arancio-chiaro); color: var(--arancio); }
+  .etichetta.annullato { background: var(--rosso-chiaro); color: var(--rosso); }
+  .dettagli { margin: 8px 0 0; white-space: pre-wrap; font-size: 15px; }
+  .verifica { margin: 8px 0 0; font-size: 14px; background: #fff7e6; border-radius: 8px; padding: 6px 9px; color: #6d4a12; }
+  .note { margin: 8px 0 0; font-size: 14px; color: var(--tenue); white-space: pre-wrap; }
+  .azioni { display: flex; border-top: 1px solid var(--linea); }
+  .azioni button { background: none; border: 0; padding: 12px 6px; cursor: pointer; font-size: 15px; color: var(--vino); }
+  .azioni .carta { flex: 1; text-align: left; padding-left: 14px; font-weight: 600; }
+  .azioni .carta.fatto { color: var(--verde); font-weight: 500; }
+  .azioni .piccolo { padding: 12px 14px; border-left: 1px solid var(--linea); color: var(--tenue); }
+
+  /* Login */
+  .accesso { max-width: 380px; margin: 0 auto; padding: calc(env(safe-area-inset-top) + 50px) 20px 40px; }
+  .accesso .logo { width: 72px; height: 72px; border-radius: 18px; display: block; margin: 0 auto 14px; box-shadow: var(--ombra); }
+  .accesso h1 { text-align: center; font: 600 26px Georgia, serif; color: var(--vino); margin: 0 0 4px; }
+  .accesso p.sotto { text-align: center; color: var(--tenue); margin: 0 0 26px; }
+  .scheda-form { background: var(--carta); border-radius: 16px; box-shadow: var(--ombra); padding: 18px; }
+  label { display: block; font-size: 13px; color: var(--tenue); margin: 12px 0 4px; }
+  label:first-child { margin-top: 0; }
+  input, select, textarea { width: 100%; padding: 11px 12px; border: 1px solid var(--linea); border-radius: 10px;
+    background: #fff; font-size: 16px; }
+  textarea { min-height: 90px; resize: vertical; }
+  input:focus, select:focus, textarea:focus { outline: 2px solid var(--oro); border-color: transparent; }
+  .btn { display: block; width: 100%; margin-top: 16px; padding: 13px; border: 0; border-radius: 11px;
+    background: var(--vino); color: #fff; font-weight: 600; font-size: 16px; cursor: pointer; }
+  .btn:disabled { opacity: .55; }
+  .btn.secondario { background: none; color: var(--vino); margin-top: 10px; }
+  .msg { margin-top: 12px; font-size: 14px; padding: 9px 11px; border-radius: 9px; }
+  .msg.errore { background: var(--rosso-chiaro); color: var(--rosso); }
+  .msg.ok { background: var(--verde-chiaro); color: var(--verde); }
+
+  /* Fogli (modifica, mail) */
+  .velo { position: fixed; inset: 0; background: rgba(30,15,10,.45); z-index: 30; display: flex; align-items: flex-end; justify-content: center; }
+  .foglio { background: var(--crema); width: 100%; max-width: 640px; max-height: 92vh; overflow-y: auto;
+    border-radius: 18px 18px 0 0; padding: 16px 16px calc(env(safe-area-inset-bottom) + 20px); }
+  .foglio h2 { margin: 0 0 12px; font: 600 19px Georgia, serif; color: var(--vino); display: flex; align-items: center; }
+  .foglio h2 span { flex: 1; }
+  .foglio h2 button { background: none; border: 0; font-size: 24px; color: var(--tenue); cursor: pointer; }
+  .due { display: grid; grid-template-columns: 1fr 1fr; gap: 0 10px; }
+  .testo-mail { background: var(--carta); border-radius: 12px; padding: 12px; white-space: pre-wrap; font-size: 14px; word-break: break-word; }
+  .meta { font-size: 13px; color: var(--tenue); margin-bottom: 8px; }
+  .storico { margin-top: 14px; font-size: 13px; color: var(--tenue); }
+  .storico li { margin-bottom: 4px; }
+  .aggiorna { text-align: center; font-size: 12px; color: var(--tenue); margin-top: 18px; }
+  .toast { position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 20px); transform: translateX(-50%);
+    background: var(--testo); color: #fff; padding: 10px 16px; border-radius: 10px; font-size: 14px; z-index: 50; }
+</style>
+</head>
+<body>
+
+<!-- ============ ACCESSO ============ -->
+<section id="vista-accesso" class="accesso nascosto">
+  <img class="logo" src="apple-touch-icon.png" alt="">
+  <h1>Agenda Sacchetto</h1>
+  <p class="sotto">Prenotazioni confermate dalle email</p>
+
+  <form id="form-login" class="scheda-form">
+    <label for="l-email">Email</label>
+    <input id="l-email" type="email" autocomplete="username" required>
+    <label for="l-pass">Password</label>
+    <input id="l-pass" type="password" autocomplete="current-password" required>
+    <button class="btn" type="submit">Accedi</button>
+    <button class="btn secondario" type="button" id="vai-primo">Primo accesso o password dimenticata?</button>
+    <div id="l-msg"></div>
+  </form>
+
+  <form id="form-primo" class="scheda-form nascosto">
+    <p style="margin:0 0 6px;font-size:14px;color:var(--tenue)">Ti mandiamo un codice di 6 cifre sulla chat Telegram del ristorante (quella degli avvisi).</p>
+    <label for="p-nome">Il tuo nome</label>
+    <input id="p-nome" type="text" autocomplete="given-name" placeholder="es. Filippo">
+    <label for="p-email">Email (sarà il tuo nome utente)</label>
+    <input id="p-email" type="email" autocomplete="username" required>
+    <button class="btn" type="button" id="manda-codice">Mandami il codice su Telegram</button>
+    <div id="passo2" class="nascosto">
+      <label for="p-codice">Codice ricevuto su Telegram</label>
+      <input id="p-codice" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="123456">
+      <label for="p-pass">Scegli una password (almeno 8 caratteri)</label>
+      <input id="p-pass" type="password" autocomplete="new-password" minlength="8">
+      <label for="p-pass2">Ripeti la password</label>
+      <input id="p-pass2" type="password" autocomplete="new-password" minlength="8">
+      <button class="btn" type="submit">Crea l'accesso ed entra</button>
+    </div>
+    <button class="btn secondario" type="button" id="torna-login">← Torna all'accesso</button>
+    <div id="p-msg"></div>
+  </form>
+</section>
+
+<!-- ============ AGENDA ============ -->
+<section id="vista-agenda" class="nascosto">
+  <header>
+    <div class="barra">
+      <h1>Agenda Sacchetto<small id="sottotitolo">&nbsp;</small></h1>
+      <button class="icona-btn" id="btn-aggiorna" title="Aggiorna" aria-label="Aggiorna">↻</button>
+      <button class="icona-btn" id="btn-esci" title="Esci" aria-label="Esci">⎋</button>
+    </div>
+    <nav class="schede" role="tablist">
+      <button data-filtro="prossimi" class="attiva">Prossimi</button>
+      <button data-filtro="dasegnare">Da segnare <span class="conta nascosto" id="conta-dasegnare"></span></button>
+      <button data-filtro="passati">Passati</button>
+    </nav>
+  </header>
+  <main id="lista"></main>
+</section>
+
+<!-- ============ FOGLI ============ -->
+<div id="velo" class="velo nascosto">
+  <div class="foglio" id="foglio"></div>
+</div>
+<div id="toast" class="toast nascosto"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+const SUPABASE_URL = "https://vagmodfsifgnkcpbfnup.supabase.co";
+const SUPABASE_KEY = "sb_publishable_NUl_lUW_Lht0rMxUuz-wNA_84RJTXh8";
+const FUNZIONE = SUPABASE_URL + "/functions/v1/agenda";
+const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
+  auth: { persistSession: true, autoRefreshToken: true, storageKey: "agenda-sacchetto" }
+});
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const oggi = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Rome" }).format(new Date());
+const fmtGiorno = (d) => {
+  const dt = new Date(d + "T12:00:00");
+  const s = dt.toLocaleDateString("it-IT", { weekday: "long", day: "numeric", month: "long" });
+  return s.charAt(0).toUpperCase() + s.slice(1);
+};
+const fmtQuando = (iso) => iso ? new Date(iso).toLocaleString("it-IT", { timeZone: "Europe/Rome", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "";
+const tra = (d) => {
+  const g = Math.round((new Date(d + "T12:00:00") - new Date(oggi() + "T12:00:00")) / 86400000);
+  return g === 0 ? "oggi" : g === 1 ? "domani" : g === -1 ? "ieri" : g > 1 ? `tra ${g} giorni` : `${-g} giorni fa`;
+};
+const ETICHETTA = { confermato: "Confermato", modificato: "Modificato", annullato: "Disdetto" };
+const DA_FARE = { confermato: "✍️ Segna su carta", modificato: "✍️ Aggiorna su carta", annullato: "✍️ Cancella dalla carta" };
+const FATTO = { confermato: "✅ Segnato su carta", modificato: "✅ Aggiornato su carta", annullato: "✅ Cancellato dalla carta" };
+
+let mioNome = "";
+let filtro = "prossimi";
+let eventi = [];
+
+function toast(t) {
+  const el = $("toast"); el.textContent = t; el.classList.remove("nascosto");
+  clearTimeout(toast._t); toast._t = setTimeout(() => el.classList.add("nascosto"), 2200);
+}
+function messaggio(dove, testo, tipo = "errore") {
+  $(dove).innerHTML = testo ? `<div class="msg ${tipo}">${esc(testo)}</div>` : "";
+}
+
+// ------------------------------------------------------------------ accesso
+async function mostra() {
+  const { data: { session } } = await sb.auth.getSession();
+  $("vista-accesso").classList.toggle("nascosto", !!session);
+  $("vista-agenda").classList.toggle("nascosto", !session);
+  if (session) {
+    const { data } = await sb.from("membri").select("nome").eq("user_id", session.user.id).maybeSingle();
+    mioNome = data?.nome || session.user.email.split("@")[0];
+    $("sottotitolo").textContent = "Ciao " + mioNome;
+    carica();
+  }
+}
+
+$("form-login").addEventListener("submit", async (e) => {
+  e.preventDefault(); messaggio("l-msg", "");
+  const { error } = await sb.auth.signInWithPassword({ email: $("l-email").value.trim(), password: $("l-pass").value });
+  if (error) messaggio("l-msg", "Email o password sbagliate.");
+  else mostra();
+});
+$("vai-primo").onclick = () => { $("form-login").classList.add("nascosto"); $("form-primo").classList.remove("nascosto"); $("p-email").value = $("l-email").value; };
+$("torna-login").onclick = () => { $("form-primo").classList.add("nascosto"); $("form-login").classList.remove("nascosto"); };
+
+async function chiamaFunzione(azione, corpo) {
+  const r = await fetch(FUNZIONE + "?azione=" + azione, {
+    method: "POST", headers: { "Content-Type": "application/json", apikey: SUPABASE_KEY },
+    body: JSON.stringify(corpo || {}),
+  });
+  let j = {}; try { j = await r.json(); } catch {}
+  if (!r.ok || j.errore) throw new Error(j.errore || "Errore di rete, riprova.");
+  return j;
+}
+$("manda-codice").onclick = async () => {
+  messaggio("p-msg", "");
+  const b = $("manda-codice"); b.disabled = true;
+  try {
+    await chiamaFunzione("codice");
+    $("passo2").classList.remove("nascosto");
+    messaggio("p-msg", "Codice inviato su Telegram: controlla la chat del ristorante.", "ok");
+    $("p-codice").focus();
+  } catch (err) { messaggio("p-msg", err.message); }
+  setTimeout(() => (b.disabled = false), 60000);
+};
+$("form-primo").addEventListener("submit", async (e) => {
+  e.preventDefault(); messaggio("p-msg", "");
+  const email = $("p-email").value.trim(), password = $("p-pass").value;
+  if (password !== $("p-pass2").value) return messaggio("p-msg", "Le due password non sono uguali.");
+  try {
+    await chiamaFunzione("registra", { email, password, codice: $("p-codice").value, nome: $("p-nome").value });
+    const { error } = await sb.auth.signInWithPassword({ email, password });
+    if (error) throw new Error("Accesso creato, ma l'entrata non è riuscita: riprova dalla schermata di accesso.");
+    mostra();
+  } catch (err) { messaggio("p-msg", err.message); }
+});
+$("btn-esci").onclick = async () => { if (confirm("Vuoi uscire dall'agenda?")) { await sb.auth.signOut(); mostra(); } };
+
+// ------------------------------------------------------------------ agenda
+document.querySelectorAll(".schede button").forEach((b) => b.onclick = () => {
+  document.querySelectorAll(".schede button").forEach((x) => x.classList.toggle("attiva", x === b));
+  filtro = b.dataset.filtro; carica();
+});
+$("btn-aggiorna").onclick = () => carica(true);
+
+async function carica(avvisa) {
+  const o = oggi();
+  let q = sb.from("eventi").select("*");
+  if (filtro === "passati") q = q.lt("data_evento", o).order("data_evento", { ascending: false }).order("ora", { ascending: false }).limit(150);
+  else {
+    q = q.or(`data_evento.gte.${o},data_evento.is.null`).order("data_evento", { ascending: true, nullsFirst: true }).order("ora", { ascending: true });
+    if (filtro === "dasegnare") q = q.eq("segnato_carta", false);
+  }
+  const { data, error } = await q;
+  if (error) { $("lista").innerHTML = `<div class="vuoto"><b>⚠️</b>Non riesco a caricare l'agenda.<br>${esc(error.message)}</div>`; return; }
+  eventi = data;
+  disegna();
+  contaDaSegnare();
+  if (avvisa) toast("Agenda aggiornata");
+}
+async function contaDaSegnare() {
+  const { count } = await sb.from("eventi").select("id", { count: "exact", head: true })
+    .eq("segnato_carta", false).or(`data_evento.gte.${oggi()},data_evento.is.null`);
+  const el = $("conta-dasegnare");
+  el.textContent = count || ""; el.classList.toggle("nascosto", !count);
+}
+
+function disegna() {
+  const lista = $("lista");
+  if (!eventi.length) {
+    const t = { prossimi: "Nessuna prenotazione confermata in arrivo.", dasegnare: "Tutto segnato su carta. Ottimo!", passati: "Nessun evento passato." }[filtro];
+    lista.innerHTML = `<div class="vuoto"><b>${filtro === "dasegnare" ? "✅" : "📅"}</b>${t}</div>`;
+    return;
+  }
+  let html = "", ultimo = "§";
+  for (const e of eventi) {
+    const g = e.data_evento || "";
+    if (g !== ultimo) {
+      html += g ? `<div class="giorno">${esc(fmtGiorno(g))}<span>${esc(tra(g))}</span></div>` : `<div class="giorno">Senza data<span>da controllare</span></div>`;
+      ultimo = g;
+    }
+    const quando = [e.ora, e.momento].filter(Boolean).join(" · ");
+    html += `
+    <article class="evento ${e.stato}" data-id="${e.id}">
+      <div class="corpo">
+        <div class="riga1">
+          ${quando ? `<span class="ora">${esc(quando)}</span>` : ""}
+          <span class="cliente">${esc(e.cliente || e.email_mittente || "Cliente")}</span>
+          ${e.persone ? `<span class="persone">👥 ${e.persone}</span>` : ""}
+          <span class="etichetta ${e.stato}">${ETICHETTA[e.stato] || e.stato}</span>
+        </div>
+        ${e.dettagli ? `<p class="dettagli">${esc(e.dettagli)}</p>` : ""}
+        ${e.da_verificare ? `<p class="verifica">⚠️ ${esc(e.da_verificare)}</p>` : ""}
+        ${e.note ? `<p class="note">📝 ${esc(e.note)}</p>` : ""}
+      </div>
+      <div class="azioni">
+        <button class="carta ${e.segnato_carta ? "fatto" : ""}" data-azione="carta">
+          ${e.segnato_carta ? `${FATTO[e.stato]}${e.segnato_da ? " · " + esc(e.segnato_da) : ""}` : DA_FARE[e.stato]}
+        </button>
+        <button class="piccolo" data-azione="mail">✉️ Mail</button>
+        <button class="piccolo" data-azione="modifica">✏️</button>
+      </div>
+    </article>`;
+  }
+  html += `<div class="aggiorna">Si aggiorna da sola ogni minuto · tocca ↻ per aggiornare subito</div>`;
+  lista.innerHTML = html;
+}
+
+$("lista").addEventListener("click", (ev) => {
+  const b = ev.target.closest("button[data-azione]"); if (!b) return;
+  const e = eventi.find((x) => x.id === b.closest(".evento").dataset.id); if (!e) return;
+  if (b.dataset.azione === "carta") spunta(e);
+  if (b.dataset.azione === "mail") apriMail(e);
+  if (b.dataset.azione === "modifica") apriModifica(e);
+});
+
+async function spunta(e) {
+  const segnato = !e.segnato_carta;
+  const agg = {
+    segnato_carta: segnato, segnato_da: segnato ? mioNome : "", segnato_il: segnato ? new Date().toISOString() : null,
+    storico: [...(e.storico || []), { quando: new Date().toISOString(), da: mioNome + " (app)", tipo: segnato ? "segnato su carta" : "tolta la spunta" }],
+  };
+  const { error } = await sb.from("eventi").update(agg).eq("id", e.id);
+  if (error) return toast("Non salvato: " + error.message);
+  Object.assign(e, agg);
+  if (filtro === "dasegnare" && segnato) eventi = eventi.filter((x) => x.id !== e.id);
+  disegna(); contaDaSegnare();
+  toast(segnato ? "Segnato ✅" : "Spunta tolta");
+}
+
+// ------------------------------------------------------------------ fogli
+function apriFoglio(html) { $("foglio").innerHTML = html; $("velo").classList.remove("nascosto"); }
+function chiudiFoglio() { $("velo").classList.add("nascosto"); $("foglio").innerHTML = ""; }
+$("velo").addEventListener("click", (ev) => { if (ev.target.id === "velo" || ev.target.closest("[data-chiudi]")) chiudiFoglio(); });
+
+function apriMail(e) {
+  const storico = (e.storico || []).slice().reverse().map((s) =>
+    `<li>${esc(fmtQuando(s.quando))} – ${esc(s.da || "")}: ${esc(s.tipo || "")}${s.riassunto ? " · " + esc(s.riassunto) : ""}</li>`).join("");
+  apriFoglio(`
+    <h2><span>✉️ Mail del cliente</span><button data-chiudi aria-label="Chiudi">×</button></h2>
+    <div class="meta"><b>${esc(e.email_oggetto || "(senza oggetto)")}</b><br>
+      Da: ${esc(e.email_mittente || "?")}${e.email_ricevuta ? " · ricevuta il " + esc(fmtQuando(e.email_ricevuta)) : ""}</div>
+    ${e.riassunto ? `<p class="verifica" style="background:#f1ece4;color:var(--testo)">💬 ${esc(e.riassunto)}</p>` : ""}
+    <div class="testo-mail">${esc(e.email_testo || "Testo non disponibile.")}</div>
+    <div class="storico"><b>Storia di questo evento</b><ul>${storico || "<li>—</li>"}</ul></div>
+  `);
+}
+
+function apriModifica(e) {
+  apriFoglio(`
+    <h2><span>✏️ Modifica evento</span><button data-chiudi aria-label="Chiudi">×</button></h2>
+    <form id="form-mod">
+      <div class="due">
+        <div><label>Data</label><input name="data_evento" type="date" value="${esc(e.data_evento || "")}"></div>
+        <div><label>Ora</label><input name="ora" type="time" value="${esc(e.ora || "")}"></div>
+        <div><label>Momento</label><select name="momento">
+          <option value="" ${!e.momento ? "selected" : ""}>—</option>
+          <option value="pranzo" ${e.momento === "pranzo" ? "selected" : ""}>Pranzo</option>
+          <option value="cena" ${e.momento === "cena" ? "selected" : ""}>Cena</option></select></div>
+        <div><label>Persone</label><input name="persone" type="number" min="1" inputmode="numeric" value="${e.persone || ""}"></div>
+      </div>
+      <label>Cliente</label><input name="cliente" value="${esc(e.cliente)}">
+      <label>Dettagli (menu, torta, allergie…)</label><textarea name="dettagli">${esc(e.dettagli)}</textarea>
+      <label>Note vostre</label><textarea name="note" placeholder="es. sala grande, tavolo vicino alla finestra">${esc(e.note)}</textarea>
+      <label>Stato</label><select name="stato">
+        <option value="confermato" ${e.stato === "confermato" ? "selected" : ""}>Confermato</option>
+        <option value="modificato" ${e.stato === "modificato" ? "selected" : ""}>Modificato</option>
+        <option value="annullato" ${e.stato === "annullato" ? "selected" : ""}>Disdetto</option></select>
+      <button class="btn" type="submit">Salva</button>
+      <button class="btn secondario" type="button" data-chiudi>Annulla</button>
+      <div id="m-msg"></div>
+    </form>`);
+  $("form-mod").addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const f = new FormData(ev.target);
+    const nuovi = {
+      data_evento: f.get("data_evento") || null, ora: f.get("ora") || "", momento: f.get("momento") || "",
+      persone: f.get("persone") ? parseInt(f.get("persone"), 10) : null,
+      cliente: f.get("cliente").trim(), dettagli: f.get("dettagli").trim(), note: f.get("note").trim(), stato: f.get("stato"),
+    };
+    const cambi = {};
+    for (const k in nuovi) if ((nuovi[k] ?? "") !== (e[k] ?? "")) cambi[k] = { prima: e[k] ?? null, dopo: nuovi[k] };
+    if (!Object.keys(cambi).length) return chiudiFoglio();
+    const agg = { ...nuovi, storico: [...(e.storico || []), { quando: new Date().toISOString(), da: mioNome + " (app)", tipo: "modificato a mano", cambi }] };
+    const daRiscrivere = ["data_evento", "ora", "momento", "persone", "dettagli", "stato"].some((k) => k in cambi);
+    if (daRiscrivere && e.segnato_carta && confirm("Hai cambiato qualcosa che è scritto sulla carta. Togliere la spunta 'segnato su carta' per ricordarti di aggiornarla?")) {
+      Object.assign(agg, { segnato_carta: false, segnato_da: "", segnato_il: null });
+    }
+    const { error } = await sb.from("eventi").update(agg).eq("id", e.id);
+    if (error) return messaggio("m-msg", "Non salvato: " + error.message);
+    chiudiFoglio(); toast("Salvato"); carica();
+  });
+}
+
+// ------------------------------------------------------------------ avvio
+sb.auth.onAuthStateChange((evento) => { if (evento === "SIGNED_OUT") mostra(); });
+document.addEventListener("visibilitychange", () => { if (!document.hidden && !$("vista-agenda").classList.contains("nascosto")) carica(); });
+setInterval(() => { if (!document.hidden && !$("vista-agenda").classList.contains("nascosto") && $("velo").classList.contains("nascosto")) carica(); }, 60000);
+mostra();
+</script>
+</body>
+</html>

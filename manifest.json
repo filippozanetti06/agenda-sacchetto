@@ -1,0 +1,15 @@
+{
+  "name": "Agenda Sacchetto",
+  "short_name": "Agenda",
+  "description": "Agenda digitale delle prenotazioni confermate del Ristorante Sacchetto",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f7f1e8",
+  "theme_color": "#7a1e24",
+  "lang": "it",
+  "icons": [
+    { "src": "icona-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icona-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}
