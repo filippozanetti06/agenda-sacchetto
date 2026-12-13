@@ -118,6 +118,10 @@
   .urgente { display: inline-block; font-size: 12px; font-weight: 700; padding: 3px 8px; border-radius: 7px; background: var(--rosso-chiaro); color: var(--rosso); }
   .meta-r { font-size: 13px; color: var(--tenue); margin-top: 2px; }
   .richiesta.risposta { opacity: .6; }
+  .filtri { display: flex; gap: 6px; margin: 10px 0 12px; overflow-x: auto; scrollbar-width: none; }
+  .filtri button { flex: 0 0 auto; border: 1px solid var(--linea); background: var(--bianco); color: var(--testo-2); border-radius: 20px; padding: 7px 12px; font-size: 14px; font-weight: 600; }
+  .filtri button.attivo { background: var(--vino); border-color: var(--vino); color: #fff; }
+  .filtri button b { font-weight: 700; opacity: .8; margin-left: 3px; }
   .barra-chiuse { text-align: center; margin: 18px 0 4px; }
   .barra-chiuse button { background: var(--bianco); border: 1px solid var(--linea); border-radius: 20px; padding: 7px 14px; color: var(--testo-2); font-size: 14px; }
   .aggiorna { text-align: center; font-size: 12px; color: var(--tenue); margin-top: 18px; }
@@ -271,8 +275,8 @@ const tra = (d) => {
 const ETICHETTA = { confermato: "Confermato", modificato: "Modificato", annullato: "Disdetto" };
 const DA_FARE = { confermato: "✍️ Segna su carta", modificato: "✍️ Aggiorna su carta", annullato: "✍️ Cancella dalla carta" };
 const FATTO = { confermato: "✅ Segnato su carta", modificato: "✅ Aggiornato su carta", annullato: "✅ Cancellato dalla carta" };
-const TIPO = { bozza: "📝 Bozza pronta", manuale: "✋ Da scrivere a mano", non_so: "❓ L'agente non sapeva" };
-const TITOLI = { agenda: "Agenda", dasegnare: "Da segnare su carta", richieste: "Da rispondere", passati: "Eventi passati" };
+const TIPO = { bozza: "📝 Bozza da spedire", manuale: "✋ Da scrivere a mano", non_so: "❓ L'agente non sapeva" };
+const TITOLI = { agenda: "Agenda", dasegnare: "Da segnare", richieste: "Da rispondere", passati: "Passati" };
 const TAG = [
   [/allerg|intoller|celiac|glutine|lattosio|senza\s+uova/i, "⚠️ Allergie", true],
   [/\btort[ae]\b/i, "🎂 Torta"], [/aperitiv/i, "🥂 Aperitivo"], [/sorbett/i, "🍧 Sorbetto"],
@@ -281,7 +285,7 @@ const TAG = [
 ];
 const SOGLIA_COPERTI = 150;
 
-let mioNome = "", vista = "agenda", ricerca = "", mostraChiuse = false;
+let mioNome = "", vista = "agenda", ricerca = "", mostraChiuse = false, filtroRic = "tutte";
 let eventi = [], passati = [], richieste = [], canale = null;
 let meseSel = oggi().slice(0, 7), giorniMese = {}, eventiMese = null, giornoSel = null, eventiGiorno = [];   // "AAAA-MM" e {data: {n, persone}}
 const primoDel = (m) => m + "-01";
@@ -347,6 +351,7 @@ $("btn-esci").onclick = async () => { if (confirm("Vuoi uscire dall'agenda?")) {
 document.querySelectorAll("nav.sotto button").forEach((b) => b.onclick = () => {
   document.querySelectorAll("nav.sotto button").forEach((x) => x.classList.toggle("attiva", x === b));
   vista = b.dataset.vista; $("titolo-vista").textContent = TITOLI[vista];
+  $("sottotitolo").classList.toggle("nascosto", vista !== "agenda");
   window.scrollTo({ top: 0 }); disegna();
   if (vista === "passati" || vista === "richieste") carica();
 });
@@ -559,10 +564,17 @@ function disegna() {
     const ev = passati.filter((e) => corrisponde(e, CAMPI_EV));
     html = ev.length ? listaPerGiorni(ev, true) : vuoto("🕘", ricerca ? "Nessun risultato." : "Nessun evento passato.");
   } else {
-    const aperte = richieste.filter((r) => !r.risposto && corrisponde(r, CAMPI_RIC))
+    const tutteAperte = richieste.filter((r) => !r.risposto && corrisponde(r, CAMPI_RIC));
+    const nB = tutteAperte.filter((r) => r.tipo === "bozza").length, nM = tutteAperte.length - nB;
+    const aperte = tutteAperte.filter((r) => filtroRic === "tutte" || (filtroRic === "bozze" ? r.tipo === "bozza" : r.tipo !== "bozza"))
       .sort((a, b) => (b.urgenza === "alta") - (a.urgenza === "alta") || String(a.ricevuta).localeCompare(String(b.ricevuta)));
+    html = `<div class="filtri">
+      <button data-filtro-ric="tutte" class="${filtroRic === "tutte" ? "attivo" : ""}">Tutte<b>${tutteAperte.length}</b></button>
+      <button data-filtro-ric="bozze" class="${filtroRic === "bozze" ? "attivo" : ""}">📝 Da spedire<b>${nB}</b></button>
+      <button data-filtro-ric="mano" class="${filtroRic === "mano" ? "attivo" : ""}">✋ A mano<b>${nM}</b></button></div>`;
     const chiuse = richieste.filter((r) => r.risposto && corrisponde(r, CAMPI_RIC)).sort((a, b) => String(b.risposto_il).localeCompare(String(a.risposto_il)));
-    html = aperte.length ? aperte.map(schedaRichiesta).join("") : vuoto("🎉", "Nessuna mail di clienti in attesa di risposta.");
+    html += aperte.length ? aperte.map(schedaRichiesta).join("") :
+      vuoto("🎉", filtroRic === "bozze" ? "Nessuna bozza da spedire." : filtroRic === "mano" ? "Niente da scrivere a mano." : "Nessuna mail in attesa di risposta.");
     if (chiuse.length) {
       html += `<div class="barra-chiuse"><button id="tg-chiuse">${mostraChiuse ? "Nascondi" : "Mostra"} le risposte degli ultimi 14 giorni (${chiuse.length})</button></div>`;
       if (mostraChiuse) html += chiuse.map(schedaRichiesta).join("");
@@ -571,6 +583,7 @@ function disegna() {
   html += `<div class="aggiorna">Si aggiorna da sola · tocca ↻ per aggiornare subito</div>`;
   lista.innerHTML = html;
   const t = $("tg-chiuse"); if (t) t.onclick = () => { mostraChiuse = !mostraChiuse; disegna(); };
+  lista.querySelectorAll("[data-filtro-ric]").forEach((b) => b.onclick = () => { filtroRic = b.dataset.filtroRic; disegna(); });
 }
 
 $("lista").addEventListener("click", (ev) => {
@@ -663,7 +676,7 @@ function apriRichiesta(r) {
     ${r.da_verificare ? `<p class="verifica">⚠️ ${esc(r.da_verificare)}</p>` : ""}
     <div class="sezione">Cosa ha scritto il cliente</div>
     <div class="riquadro">${esc(r.testo || r.riassunto || "Testo non disponibile: lo trovi nella Mail.")}</div>
-    ${r.bozza ? `<div class="sezione">Bozza dell'agente (è già nella cartella Bozze della Mail)</div>
+    ${r.bozza ? `<div class="sezione">Bozza da spedire (è nella cartella Bozze della Mail)</div>
       <div class="riquadro">${esc(r.bozza)}</div>
       <button class="btn chiaro" id="copia-bozza">📋 Copia la bozza</button>` : ""}
     ${rispondi ? `<a class="btn chiaro" href="${rispondi}">↩️ Scrivi al cliente da Mail</a>` : ""}
