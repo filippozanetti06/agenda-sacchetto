@@ -30,8 +30,8 @@
   /* su iPhone (app sulla Home) la barra in basso si alza se la pagina è più corta dello schermo:
      la pagina occupa quindi sempre almeno tutto lo schermo */
   html { min-height: 100%; }
-  body { min-height: 100vh; min-height: 100dvh; }
-  #vista-app { min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; }
+  body { min-height: calc(100vh + env(safe-area-inset-top) + 1px); }
+  #vista-app { min-height: calc(100vh + env(safe-area-inset-top) + 1px); display: flex; flex-direction: column; }
   #vista-app main { flex: 1 0 auto; width: 100%; }
   .nascosto { display: none !important; }
 
@@ -685,6 +685,16 @@ function apriModifica(e) {
 }
 
 // ================= avvio =================
+// iPhone, app sulla Home: la pagina deve essere più alta dello schermo vero, altrimenti la barra in basso
+// resta sollevata finché non compare una pagina lunga. Si misura lo schermo intero (screen.height).
+function altezzaPiena() {
+  const h = Math.max(screen.height, window.innerHeight) + 1;
+  document.body.style.minHeight = h + "px";
+  const app = $("vista-app"); if (app) app.style.minHeight = h + "px";
+}
+altezzaPiena();
+window.addEventListener("orientationchange", () => setTimeout(altezzaPiena, 300));
+window.addEventListener("load", () => { window.scrollTo(0, 1); setTimeout(() => window.scrollTo(0, 0), 50); });
 sb.auth.onAuthStateChange((evento) => { if (evento === "SIGNED_OUT") { if (canale) { sb.removeChannel(canale); canale = null; } mostra(); } });
 document.addEventListener("visibilitychange", () => { if (!document.hidden && !$("vista-app").classList.contains("nascosto")) carica(); });
 setInterval(() => { if (!document.hidden && !$("vista-app").classList.contains("nascosto") && $("velo").classList.contains("nascosto")) carica(); }, 120000);
