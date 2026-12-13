@@ -55,6 +55,18 @@
   .mese button:active { background: var(--crema); }
   .mese button.oggi-btn, .mese button.tutti-btn { font-size: 13px; font-weight: 600; padding: 0 10px; background: var(--vino-chiaro); }
 
+  .riepilogo { max-width: 760px; margin: 6px auto 0; }
+  .riepilogo .desc { font-size: 13.5px; color: var(--tenue); margin: 0 0 8px; }
+  .riepilogo .mese { margin: 0 0 6px; }
+  .stat-riga { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  .stat { border: 0; text-align: left; background: var(--crema); border-radius: 12px; padding: 8px 10px 7px; color: var(--testo); }
+  .stat b { display: block; font-size: 22px; line-height: 1.1; font-weight: 750; color: var(--vino); }
+  .stat span { display: block; font-size: 12px; color: var(--testo-2); font-weight: 600; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .stat.attivo { background: var(--vino); }
+  .stat.attivo b, .stat.attivo span { color: #fff; }
+  .stat.zero b { color: var(--tenue); }
+  .stat.allerta b { color: var(--rosso); }
+  .stat.attivo b, .stat.attivo.allerta b, .stat.attivo.zero b { color: #fff; }
   .settimana { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; max-width: 760px; margin: 4px auto 0; }
   .settimana::-webkit-scrollbar { display: none; }
   .gg { flex: 0 0 auto; width: 44px; border: 0; border-radius: 11px; padding: 5px 0 4px; text-align: center; background: none; color: var(--testo); }
@@ -224,6 +236,7 @@
       <button class="tasto-testata testo" id="btn-esci" title="Esci">Esci</button>
     </div>
     <div class="cerca nascosto" id="box-cerca"><input id="cerca" type="search" placeholder="Cerca cliente, menu, note…" autocomplete="off"></div>
+    <div class="riepilogo nascosto" id="riepilogo"></div>
     <div class="mese" id="barra-mese">
       <button id="mese-prec" aria-label="Mese precedente">‹</button>
       <h3 id="mese-nome"></h3>
@@ -289,6 +302,7 @@ const TAG = [
 const SOGLIA_COPERTI = 150;
 
 let mioNome = "", vista = "agenda", ricerca = "", mostraChiuse = false, filtroRic = "tutte", servizio = "tutto";
+let filtroSegnare = "tutti", meseP = oggi().slice(0, 7);
 // pranzo o cena: dal campo "momento" oppure dall'orario (prima delle 16 = pranzo)
 const servizioDi = (e) => e.momento || (e.ora ? (e.ora < "16:00" ? "pranzo" : "cena") : "");
 const delServizio = (lista) => servizio === "tutto" ? lista : lista.filter((e) => servizioDi(e) === servizio);
@@ -360,6 +374,7 @@ $("btn-esci").onclick = async () => { if (confirm("Vuoi uscire dall'agenda?")) {
 // ================= dati =================
 document.querySelectorAll("nav.sotto button").forEach((b) => b.onclick = () => {
   document.querySelectorAll("nav.sotto button").forEach((x) => x.classList.toggle("attiva", x === b));
+  if (vista !== b.dataset.vista) { filtroSegnare = "tutti"; filtroRic = "tutte"; }
   vista = b.dataset.vista; $("titolo-vista").textContent = TITOLI[vista];
   $("sottotitolo").classList.toggle("nascosto", vista !== "agenda");
   window.scrollTo({ top: 0 }); disegna();
@@ -381,7 +396,9 @@ async function carica(avvisa) {
   const [ev, pas, ric, mese, evMese] = await Promise.all([
     sb.from("eventi").select("*").or(`data_evento.gte.${o},data_evento.is.null`)
       .order("data_evento", { ascending: true, nullsFirst: true }).order("ora", { ascending: true }),
-    vista === "passati" ? sb.from("eventi").select("*").lt("data_evento", o).order("data_evento", { ascending: false }).order("ora", { ascending: false }).limit(150) : Promise.resolve({ data: null }),
+    vista === "passati" ? sb.from("eventi").select("*").gte("data_evento", primoDel(meseP))
+      .lte("data_evento", ultimoDel(meseP) < o ? ultimoDel(meseP) : piuGiorni(o, -1))
+      .order("data_evento", { ascending: false }).order("ora", { ascending: false }) : Promise.resolve({ data: null }),
     sb.from("richieste").select("*").or(`risposto.eq.false,risposto_il.gte.${piuGiorni(o, -14)}`).order("ricevuta", { ascending: true }),
     sb.from("eventi").select("data_evento,persone,stato").gte("data_evento", primoDel(meseSel)).lte("data_evento", ultimoDel(meseSel)),
     qMese,
@@ -396,6 +413,7 @@ async function carica(avvisa) {
   eventi = ev.data || [];
   eventiMese = corrente ? null : (evMese.data || []);
   if (pas.data) passati = pas.data;
+  else if (vista === "passati") passati = [];
   richieste = ric.data || [];
   if (giornoSel) {
     const { data } = await sb.from("eventi").select("*").eq("data_evento", giornoSel).order("ora", { ascending: true });
@@ -424,6 +442,56 @@ function badge() {
   const n2 = richieste.filter((r) => !r.risposto).length;
   for (const [id, n] of [["b-dasegnare", n1], ["b-richieste", n2]]) { $(id).textContent = n; $(id).classList.toggle("nascosto", !n); }
 }
+
+function stat(chiave, numero, etichetta, attivo, extra = "") {
+  return `<button class="stat ${attivo ? "attivo" : ""} ${numero ? "" : "zero"} ${extra}" data-stat="${chiave}"><b>${numero}</b><span>${etichetta}</span></button>`;
+}
+function disegnaRiepilogo() {
+  const r = $("riepilogo");
+  if (vista === "agenda" || ricerca) { r.classList.add("nascosto"); return; }
+  r.classList.remove("nascosto");
+  let html = "";
+  if (vista === "dasegnare") {
+    const da = eventi.filter((e) => !e.segnato_carta);
+    const n = (st) => da.filter((e) => e.stato === st).length;
+    html = `<p class="desc">Eventi da riportare, correggere o cancellare sull'agenda di carta.</p><div class="stat-riga">
+      ${stat("confermato", n("confermato"), "✍️ Da segnare", filtroSegnare === "confermato")}
+      ${stat("modificato", n("modificato"), "✏️ Da aggiornare", filtroSegnare === "modificato")}
+      ${stat("annullato", n("annullato"), "❌ Da cancellare", filtroSegnare === "annullato")}</div>`;
+  } else if (vista === "richieste") {
+    const aperte = richieste.filter((x) => !x.risposto);
+    const nB = aperte.filter((x) => x.tipo === "bozza").length, urg = aperte.filter((x) => x.urgenza === "alta").length;
+    html = `<p class="desc">${urg ? `🔴 ${urg} ${urg === 1 ? "urgente" : "urgenti"} · ` : ""}Mail di clienti in attesa di risposta da parte vostra.</p><div class="stat-riga">
+      ${stat("tutte", aperte.length, "📬 In attesa", filtroRic === "tutte", urg ? "allerta" : "")}
+      ${stat("bozze", nB, "📝 Da spedire", filtroRic === "bozze")}
+      ${stat("mano", aperte.length - nB, "✋ A mano", filtroRic === "mano")}</div>`;
+  } else if (vista === "passati") {
+    const att = passati.filter((e) => e.stato !== "annullato");
+    const pers = att.reduce((t, e) => t + (e.persone || 0), 0);
+    const pr = att.filter((e) => servizioDi(e) === "pranzo").length, ce = att.filter((e) => servizioDi(e) === "cena").length;
+    const corrente = meseP === oggi().slice(0, 7);
+    html = `<div class="mese"><button data-mp="-1" aria-label="Mese precedente">‹</button>
+      <h3>${esc(new Date(primoDel(meseP) + "T12:00:00").toLocaleDateString("it-IT", { month: "long", year: "numeric" }))}</h3>
+      ${corrente ? "" : `<button class="oggi-btn" data-mp="0">Questo mese</button>`}<button data-mp="1" aria-label="Mese successivo" ${corrente ? 'disabled style="opacity:.3"' : ""}>›</button></div>
+      <div class="stat-riga">${stat("eventi", att.length, "📅 Eventi", false)}${stat("persone", pers, "👥 Persone", false)}
+      ${stat("servizi", pr + ce ? `${pr}<small style="font-size:13px;color:var(--tenue)"> / </small>${ce}` : 0, "☀️ Pranzi / 🌙 Cene", false)}</div>`;
+  }
+  r.innerHTML = html;
+}
+$("riepilogo").addEventListener("click", (ev) => {
+  const mp = ev.target.closest("[data-mp]");
+  if (mp) {
+    const n = Number(mp.dataset.mp);
+    meseP = n === 0 ? oggi().slice(0, 7) : spostaMese(meseP, n);
+    if (meseP > oggi().slice(0, 7)) meseP = oggi().slice(0, 7);
+    window.scrollTo({ top: 0 }); carica(); return;
+  }
+  const b = ev.target.closest("[data-stat]"); if (!b) return;
+  const k = b.dataset.stat;
+  if (vista === "dasegnare") filtroSegnare = filtroSegnare === k ? "tutti" : k;
+  if (vista === "richieste") filtroRic = k === "tutte" || filtroRic === k ? "tutte" : k;
+  window.scrollTo({ top: 0 }); disegna();
+});
 
 function disegnaSettimana() {
   const s = $("settimana"), barra = $("barra-mese");
@@ -551,7 +619,7 @@ function listaPerGiorni(lista, conCoperti) {
 function vuoto(icona, testo) { return `<div class="vuoto-lista"><b>${icona}</b>${esc(testo)}</div>`; }
 
 function disegna() {
-  badge(); disegnaSettimana();
+  badge(); disegnaSettimana(); disegnaRiepilogo();
   const lista = $("lista");
   let html = "";
   if (vista === "agenda") {
@@ -570,20 +638,17 @@ function disegna() {
     const cosa = servizio === "pranzo" ? "pranzo" : servizio === "cena" ? "cena" : "prenotazione";
     html = selettoreServizio() + (ev.length ? listaPerGiorni(ev, true) : vuoto("📅", ricerca ? "Nessun risultato." : corrente ? `Nessun${cosa === "cena" ? "a" : ""} ${cosa} in arrivo.` : "Nessun evento in questo mese."));
   } else if (vista === "dasegnare") {
-    const ev = eventi.filter((e) => !e.segnato_carta && corrisponde(e, CAMPI_EV));
-    html = ev.length ? listaPerGiorni(ev, false) : vuoto("✅", "Tutto segnato su carta. Ottimo!");
+    const ev = eventi.filter((e) => !e.segnato_carta && corrisponde(e, CAMPI_EV) && (filtroSegnare === "tutti" || e.stato === filtroSegnare));
+    html = ev.length ? listaPerGiorni(ev, false) : vuoto("✅", filtroSegnare === "tutti" ? "Tutto segnato su carta. Ottimo!" : "Niente in questa categoria.");
   } else if (vista === "passati") {
     const ev = passati.filter((e) => corrisponde(e, CAMPI_EV));
-    html = ev.length ? listaPerGiorni(ev, true) : vuoto("🕘", ricerca ? "Nessun risultato." : "Nessun evento passato.");
+    html = ev.length ? listaPerGiorni(ev, true) : vuoto("🕘", ricerca ? "Nessun risultato." : "Nessun evento passato in questo mese.");
   } else {
     const tutteAperte = richieste.filter((r) => !r.risposto && corrisponde(r, CAMPI_RIC));
     const nB = tutteAperte.filter((r) => r.tipo === "bozza").length, nM = tutteAperte.length - nB;
     const aperte = tutteAperte.filter((r) => filtroRic === "tutte" || (filtroRic === "bozze" ? r.tipo === "bozza" : r.tipo !== "bozza"))
       .sort((a, b) => (b.urgenza === "alta") - (a.urgenza === "alta") || String(a.ricevuta).localeCompare(String(b.ricevuta)));
-    html = `<div class="filtri">
-      <button data-filtro-ric="tutte" class="${filtroRic === "tutte" ? "attivo" : ""}">Tutte<b>${tutteAperte.length}</b></button>
-      <button data-filtro-ric="bozze" class="${filtroRic === "bozze" ? "attivo" : ""}">📝 Da spedire<b>${nB}</b></button>
-      <button data-filtro-ric="mano" class="${filtroRic === "mano" ? "attivo" : ""}">✋ A mano<b>${nM}</b></button></div>`;
+    html = "";
     const chiuse = richieste.filter((r) => r.risposto && corrisponde(r, CAMPI_RIC)).sort((a, b) => String(b.risposto_il).localeCompare(String(a.risposto_il)));
     html += aperte.length ? aperte.map(schedaRichiesta).join("") :
       vuoto("🎉", filtroRic === "bozze" ? "Nessuna bozza da spedire." : filtroRic === "mano" ? "Niente da scrivere a mano." : "Nessuna mail in attesa di risposta.");
