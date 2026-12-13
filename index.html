@@ -121,6 +121,9 @@
   .filtri { display: flex; gap: 6px; margin: 10px 0 12px; overflow-x: auto; scrollbar-width: none; }
   .filtri button { flex: 0 0 auto; border: 1px solid var(--linea); background: var(--bianco); color: var(--testo-2); border-radius: 20px; padding: 7px 12px; font-size: 14px; font-weight: 600; }
   .filtri button.attivo { background: var(--vino); border-color: var(--vino); color: #fff; }
+  .filtri.servizio { background: var(--bianco); border: 1px solid var(--linea); border-radius: 12px; padding: 3px; gap: 3px; margin: 10px 0 4px; }
+  .filtri.servizio button { flex: 1; border: 0; border-radius: 9px; padding: 7px 6px; background: none; }
+  .filtri.servizio button.attivo { background: var(--vino); color: #fff; }
   .filtri button b { font-weight: 700; opacity: .8; margin-left: 3px; }
   .barra-chiuse { text-align: center; margin: 18px 0 4px; }
   .barra-chiuse button { background: var(--bianco); border: 1px solid var(--linea); border-radius: 20px; padding: 7px 14px; color: var(--testo-2); font-size: 14px; }
@@ -285,7 +288,14 @@ const TAG = [
 ];
 const SOGLIA_COPERTI = 150;
 
-let mioNome = "", vista = "agenda", ricerca = "", mostraChiuse = false, filtroRic = "tutte";
+let mioNome = "", vista = "agenda", ricerca = "", mostraChiuse = false, filtroRic = "tutte", servizio = "tutto";
+// pranzo o cena: dal campo "momento" oppure dall'orario (prima delle 16 = pranzo)
+const servizioDi = (e) => e.momento || (e.ora ? (e.ora < "16:00" ? "pranzo" : "cena") : "");
+const delServizio = (lista) => servizio === "tutto" ? lista : lista.filter((e) => servizioDi(e) === servizio);
+function selettoreServizio() {
+  return `<div class="filtri servizio">${[["tutto", "Tutto"], ["pranzo", "☀️ Pranzo"], ["cena", "🌙 Cena"]].map(([k, t]) =>
+    `<button data-servizio="${k}" class="${servizio === k ? "attivo" : ""}">${t}</button>`).join("")}</div>`;
+}
 let eventi = [], passati = [], richieste = [], canale = null;
 let meseSel = oggi().slice(0, 7), giorniMese = {}, eventiMese = null, giornoSel = null, eventiGiorno = [];   // "AAAA-MM" e {data: {n, persone}}
 const primoDel = (m) => m + "-01";
@@ -450,7 +460,7 @@ function coperti(lista) {
   const att = lista.filter((e) => e.stato !== "annullato");
   const parti = [];
   for (const [m, ic, nome] of [["pranzo", "☀️", "Pranzo"], ["cena", "🌙", "Cena"], ["", "🕒", "Orario da definire"]]) {
-    const g = att.filter((e) => (e.momento || "") === m);
+    const g = att.filter((e) => servizioDi(e) === m);
     if (!g.length) continue;
     const p = g.reduce((t, e) => t + (e.persone || 0), 0);
     parti.push(`<span class="pillola ${p >= SOGLIA_COPERTI ? "forte" : ""}">${ic} ${nome}: ${g.length} ${g.length === 1 ? "evento" : "eventi"}${p ? " · " + p + " pers." : ""}</span>`);
@@ -546,17 +556,19 @@ function disegna() {
   let html = "";
   if (vista === "agenda") {
     if (giornoSel && !ricerca) {
-      const ev = eventiGiorno;
-      html = `<div class="giorno"><h2>${esc(fmtGiorno(giornoSel))}<span>${esc(tra(giornoSel))}</span></h2>${coperti(ev)}</div>` +
-        (ev.length ? ev.map(schedaEvento).join("") : `<div class="vuoto-lista"><b>📭</b>Nessun evento in questo giorno.<button class="btn chiaro" id="torna-tutti">Mostra tutti gli eventi</button></div>`);
+      const ev = delServizio(eventiGiorno);
+      html = selettoreServizio() + `<div class="giorno"><h2>${esc(fmtGiorno(giornoSel))}<span>${esc(tra(giornoSel))}</span></h2>${coperti(ev)}</div>` +
+        (ev.length ? ev.map(schedaEvento).join("") : `<div class="vuoto-lista"><b>📭</b>${servizio === "tutto" ? "Nessun evento in questo giorno." : servizio === "pranzo" ? "Nessun pranzo in questo giorno." : "Nessuna cena in questo giorno."}<button class="btn chiaro" id="torna-tutti">Mostra tutti gli eventi</button></div>`);
       html += `<div class="aggiorna">Tocca di nuovo il giorno o "Tutti" per tornare alla lista</div>`;
       $("lista").innerHTML = html;
+      $("lista").querySelectorAll("[data-servizio]").forEach((b) => b.onclick = () => { servizio = b.dataset.servizio; disegna(); });
       const tt = $("torna-tutti"); if (tt) tt.onclick = () => scegliGiorno(null);
       return;
     }
     const corrente = !eventiMese || ricerca;
-    const ev = (corrente ? eventi : eventiMese).filter((e) => corrisponde(e, CAMPI_EV));
-    html = ev.length ? listaPerGiorni(ev, true) : vuoto("📅", ricerca ? "Nessun risultato." : corrente ? "Nessuna prenotazione confermata in arrivo." : "Nessun evento in questo mese.");
+    const ev = delServizio((corrente ? eventi : eventiMese).filter((e) => corrisponde(e, CAMPI_EV)));
+    const cosa = servizio === "pranzo" ? "pranzo" : servizio === "cena" ? "cena" : "prenotazione";
+    html = selettoreServizio() + (ev.length ? listaPerGiorni(ev, true) : vuoto("📅", ricerca ? "Nessun risultato." : corrente ? `Nessun${cosa === "cena" ? "a" : ""} ${cosa} in arrivo.` : "Nessun evento in questo mese."));
   } else if (vista === "dasegnare") {
     const ev = eventi.filter((e) => !e.segnato_carta && corrisponde(e, CAMPI_EV));
     html = ev.length ? listaPerGiorni(ev, false) : vuoto("✅", "Tutto segnato su carta. Ottimo!");
@@ -583,6 +595,7 @@ function disegna() {
   html += `<div class="aggiorna">Si aggiorna da sola · tocca ↻ per aggiornare subito</div>`;
   lista.innerHTML = html;
   const t = $("tg-chiuse"); if (t) t.onclick = () => { mostraChiuse = !mostraChiuse; disegna(); };
+  lista.querySelectorAll("[data-servizio]").forEach((b) => b.onclick = () => { servizio = b.dataset.servizio; disegna(); });
   lista.querySelectorAll("[data-filtro-ric]").forEach((b) => b.onclick = () => { filtroRic = b.dataset.filtroRic; disegna(); });
 }
 
