@@ -44,7 +44,14 @@
   .cerca input { width: 100%; border: 0; border-radius: 11px; padding: 10px 12px 10px 36px; background: rgba(255,255,255,.95); font-size: 16px; }
   .cerca::before { content: "🔍"; position: absolute; left: 11px; top: 9px; font-size: 15px; opacity: .6; }
 
-  /* striscia della settimana */
+  /* mese */
+  .mese { display: flex; align-items: center; gap: 6px; max-width: 760px; margin: 12px auto 0; }
+  .mese h3 { flex: 1; margin: 0; text-align: center; font: 600 17px var(--serif); text-transform: capitalize; }
+  .mese button { background: rgba(255,255,255,.14); border: 0; color: #fff; height: 34px; min-width: 38px; border-radius: 10px; font-size: 18px; }
+  .mese button.oggi-btn { font-size: 13px; font-weight: 600; padding: 0 10px; }
+  .gg.passato { opacity: .45; }
+  .gg.scelto { outline: 2px solid var(--oro); }
+  /* striscia dei giorni */
   .settimana { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; max-width: 760px; margin: 12px auto 0; padding-bottom: 2px; }
   .settimana::-webkit-scrollbar { display: none; }
   .gg { flex: 0 0 auto; width: 52px; border: 0; border-radius: 12px; padding: 6px 0 7px; text-align: center;
@@ -59,7 +66,7 @@
   main { max-width: 760px; margin: 0 auto; padding: 8px 12px calc(env(safe-area-inset-bottom) + 96px); }
 
   /* intestazione del giorno */
-  .giorno { margin: 20px 4px 10px; scroll-margin-top: 220px; }
+  .giorno { margin: 20px 4px 10px; scroll-margin-top: 270px; }
   .giorno h2 { margin: 0; font: 600 18px/1.2 var(--serif); color: var(--vino); display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
   .giorno h2 span { font: 500 13px -apple-system, sans-serif; color: var(--tenue); }
   .coperti { display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
@@ -210,6 +217,12 @@
       <button class="tasto-testata testo" id="btn-esci" title="Esci">Esci</button>
     </div>
     <div class="cerca nascosto" id="box-cerca"><input id="cerca" type="search" placeholder="Cerca cliente, menu, note…" autocomplete="off"></div>
+    <div class="mese" id="barra-mese">
+      <button id="mese-prec" aria-label="Mese precedente">‹</button>
+      <h3 id="mese-nome"></h3>
+      <button id="mese-oggi" class="oggi-btn nascosto">Oggi</button>
+      <button id="mese-succ" aria-label="Mese successivo">›</button>
+    </div>
     <div class="settimana" id="settimana"></div>
   </header>
   <main id="lista"></main>
@@ -269,6 +282,10 @@ const SOGLIA_COPERTI = 150;
 
 let mioNome = "", vista = "agenda", ricerca = "", mostraChiuse = false;
 let eventi = [], passati = [], richieste = [], canale = null;
+let meseSel = oggi().slice(0, 7), giorniMese = {}, eventiMese = null;   // "AAAA-MM" e {data: {n, persone}}
+const primoDel = (m) => m + "-01";
+const ultimoDel = (m) => { const [y, mm] = m.split("-").map(Number); return new Date(Date.UTC(y, mm, 0)).toISOString().slice(0, 10); };
+const spostaMese = (m, n) => { const [y, mm] = m.split("-").map(Number); const d = new Date(Date.UTC(y, mm - 1 + n, 1)); return d.toISOString().slice(0, 7); };
 
 function toast(t) {
   const el = $("toast"); el.textContent = t; el.classList.remove("nascosto");
@@ -341,14 +358,27 @@ $("cerca").addEventListener("input", (e) => { ricerca = e.target.value.trim().to
 
 async function carica(avvisa) {
   const o = oggi();
-  const [ev, pas, ric] = await Promise.all([
+  const corrente = meseSel === o.slice(0, 7);
+  const qMese = corrente ? Promise.resolve({ data: null }) :
+    sb.from("eventi").select("*").gte("data_evento", primoDel(meseSel)).lte("data_evento", ultimoDel(meseSel))
+      .order("data_evento", { ascending: true }).order("ora", { ascending: true });
+  const [ev, pas, ric, mese, evMese] = await Promise.all([
     sb.from("eventi").select("*").or(`data_evento.gte.${o},data_evento.is.null`)
       .order("data_evento", { ascending: true, nullsFirst: true }).order("ora", { ascending: true }),
     vista === "passati" ? sb.from("eventi").select("*").lt("data_evento", o).order("data_evento", { ascending: false }).order("ora", { ascending: false }).limit(150) : Promise.resolve({ data: null }),
     sb.from("richieste").select("*").or(`risposto.eq.false,risposto_il.gte.${piuGiorni(o, -14)}`).order("ricevuta", { ascending: true }),
+    sb.from("eventi").select("data_evento,persone,stato").gte("data_evento", primoDel(meseSel)).lte("data_evento", ultimoDel(meseSel)),
+    qMese,
   ]);
+  giorniMese = {};
+  for (const e of mese.data || []) {
+    if (e.stato === "annullato") continue;
+    const g = giorniMese[e.data_evento] ||= { n: 0, persone: 0 };
+    g.n++; g.persone += e.persone || 0;
+  }
   if (ev.error) { $("lista").innerHTML = `<div class="vuoto-lista"><b>⚠️</b>Non riesco a caricare l'agenda.<br>${esc(ev.error.message)}</div>`; return; }
   eventi = ev.data || [];
+  eventiMese = corrente ? null : (evMese.data || []);
   if (pas.data) passati = pas.data;
   richieste = ric.data || [];
   aggiornaSottotitolo(); disegna();
@@ -376,24 +406,36 @@ function badge() {
 }
 
 function disegnaSettimana() {
-  const s = $("settimana");
-  if (vista !== "agenda" || ricerca) { s.classList.add("nascosto"); return; }
-  s.classList.remove("nascosto");
-  const o = oggi(); let html = "";
-  for (let i = 0; i < 14; i++) {
-    const d = piuGiorni(o, i), dt = new Date(d + "T12:00:00");
-    const delGiorno = eventi.filter((e) => e.data_evento === d && e.stato !== "annullato");
-    const pers = delGiorno.reduce((t, e) => t + (e.persone || 0), 0);
-    html += `<button class="gg ${i === 0 ? "oggi" : ""} ${delGiorno.length ? "" : "vuoto"}" data-giorno="${d}">
+  const s = $("settimana"), barra = $("barra-mese");
+  const visibile = vista === "agenda" && !ricerca;
+  s.classList.toggle("nascosto", !visibile); barra.classList.toggle("nascosto", !visibile);
+  if (!visibile) return;
+  const o = oggi(), corrente = meseSel === o.slice(0, 7);
+  $("mese-nome").textContent = new Date(primoDel(meseSel) + "T12:00:00").toLocaleDateString("it-IT", { month: "long", year: "numeric" });
+  $("mese-oggi").classList.toggle("nascosto", corrente);
+  let html = "";
+  for (let d = primoDel(meseSel); d <= ultimoDel(meseSel); d = piuGiorni(d, 1)) {
+    const dt = new Date(d + "T12:00:00"), info = giorniMese[d];
+    html += `<button class="gg ${d === o ? "oggi" : ""} ${d < o ? "passato" : ""} ${info ? "" : "vuoto"}" data-giorno="${d}" id="gg-${d}">
       <span>${esc(dt.toLocaleDateString("it-IT", { weekday: "short" }).replace(".", ""))}</span><b>${dt.getDate()}</b>
-      <i>${delGiorno.length ? (pers ? pers + "👥" : delGiorno.length) : "·"}</i></button>`;
+      <i>${info ? (info.persone ? info.persone + "👥" : info.n) : "·"}</i></button>`;
   }
-  s.innerHTML = html;
+  const prima = s.dataset.mese !== meseSel;
+  s.innerHTML = html; s.dataset.mese = meseSel;
+  if (prima) {
+    const t = document.getElementById("gg-" + (corrente ? o : primoDel(meseSel)));
+    if (t) s.scrollLeft = Math.max(0, t.offsetLeft - s.offsetLeft - 8);
+  }
 }
+$("mese-prec").onclick = () => { meseSel = spostaMese(meseSel, -1); window.scrollTo({ top: 0 }); carica(); };
+$("mese-succ").onclick = () => { meseSel = spostaMese(meseSel, 1); window.scrollTo({ top: 0 }); carica(); };
+$("mese-oggi").onclick = () => { meseSel = oggi().slice(0, 7); window.scrollTo({ top: 0 }); carica(); };
 $("settimana").addEventListener("click", (e) => {
   const b = e.target.closest("[data-giorno]"); if (!b) return;
   const t = document.getElementById("g-" + b.dataset.giorno);
-  if (t) t.scrollIntoView({ behavior: "smooth", block: "start" }); else toast("Nessun evento in questo giorno");
+  if (t) t.scrollIntoView({ behavior: "smooth", block: "start" });
+  else if (giorniMese[b.dataset.giorno]) apriGiorno(b.dataset.giorno);
+  else toast("Nessun evento in questo giorno");
 });
 
 function coperti(lista) {
@@ -476,8 +518,9 @@ function disegna() {
   const lista = $("lista");
   let html = "";
   if (vista === "agenda") {
-    const ev = eventi.filter((e) => corrisponde(e, CAMPI_EV));
-    html = ev.length ? listaPerGiorni(ev, true) : vuoto("📅", ricerca ? "Nessun risultato." : "Nessuna prenotazione confermata in arrivo.");
+    const corrente = !eventiMese || ricerca;
+    const ev = (corrente ? eventi : eventiMese).filter((e) => corrisponde(e, CAMPI_EV));
+    html = ev.length ? listaPerGiorni(ev, true) : vuoto("📅", ricerca ? "Nessun risultato." : corrente ? "Nessuna prenotazione confermata in arrivo." : "Nessun evento in questo mese.");
   } else if (vista === "dasegnare") {
     const ev = eventi.filter((e) => !e.segnato_carta && corrisponde(e, CAMPI_EV));
     html = ev.length ? listaPerGiorni(ev, false) : vuoto("✅", "Tutto segnato su carta. Ottimo!");
@@ -503,7 +546,7 @@ $("lista").addEventListener("click", (ev) => {
   const b = ev.target.closest("button[data-azione]"); if (!b) return;
   const card = b.closest(".scheda"); const id = card.dataset.id;
   if (card.dataset.tipo === "evento") {
-    const e = eventi.find((x) => x.id === id) || passati.find((x) => x.id === id); if (!e) return;
+    const e = eventi.find((x) => x.id === id) || (eventiMese || []).find((x) => x.id === id) || passati.find((x) => x.id === id); if (!e) return;
     if (b.dataset.azione === "carta") spunta(e);
     if (b.dataset.azione === "mail") apriMail(e);
     if (b.dataset.azione === "modifica") apriModifica(e);
@@ -532,6 +575,20 @@ async function segnaRisposto(r) {
   if (error) return toast("Non salvato: " + error.message);
   Object.assign(r, agg); chiudiFoglio(); disegna(); toast(fatto ? "Segnata come risposta ✅" : "Riaperta");
 }
+
+async function apriGiorno(d) {
+  const { data } = await sb.from("eventi").select("*").eq("data_evento", d).order("ora", { ascending: true });
+  passati = [...(data || []), ...passati.filter((x) => x.data_evento !== d)];
+  apriFoglio(`<h2><span>${esc(fmtGiorno(d))}</span><button data-chiudi aria-label="Chiudi">×</button></h2>${coperti(data || [])}<div style="margin-top:10px" id="lista-giorno">${(data || []).map(schedaEvento).join("")}</div>`);
+}
+$("foglio").addEventListener("click", (ev) => {
+  const b = ev.target.closest("#lista-giorno button[data-azione]"); if (!b) return;
+  const e = passati.find((x) => x.id === b.closest(".scheda").dataset.id); if (!e) return;
+  chiudiFoglio();
+  if (b.dataset.azione === "carta") spunta(e);
+  if (b.dataset.azione === "mail") apriMail(e);
+  if (b.dataset.azione === "modifica") apriModifica(e);
+});
 
 // ================= fogli =================
 function apriFoglio(html) { $("foglio").innerHTML = `<div class="maniglia"></div>` + html; $("velo").classList.remove("nascosto"); }
